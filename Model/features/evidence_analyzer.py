@@ -29,12 +29,15 @@ def analyze_evidence(
     )
 
     result = query_feature(
+        search_query = scenario,
         feature    = "analyzer",
         user_query = evidence_query,
         language   = language,
         top_k      = 5,
     )
 
+    if "error" in result:
+        return result
     # Restructure for evidence-specific output
     evidence_result = {
         "available_evidence":  available_evidence,

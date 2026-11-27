@@ -1,5 +1,5 @@
 // src/App.jsx
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom'
 
 // Layouts & Guards
 import DashboardLayout from '@/components/common/DashboardLayout'
@@ -83,6 +83,7 @@ export default function App() {
           <Route element={<DashboardLayout />}>
             <Route path="/citizen/dashboard" element={<CitizenDashboard />} />
             <Route path="/citizen/file-fir" element={<FileFIRPage />} />
+            <Route path="/citizen/filr-fir" element={<Navigate replace to="/citizen/file-fir"/>} />
             <Route path="/citizen/my-firs" element={<MyFIRsPage />} />
             <Route path="/citizen/fir/:id" element={<FIRDetailPage />} />
             <Route path="/citizen/fir/:id/lawyers" element={<LawyerRecommendations />} />

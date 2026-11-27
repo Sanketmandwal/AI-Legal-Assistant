@@ -122,7 +122,8 @@ _LEGAL_VARIANTS: list[tuple[re.Pattern, str]] = [
     (re.compile(r'\bhit|beat|slap|assault\b',    re.I), "assault causing hurt bodily harm"),
     (re.compile(r'\bkill|murder|homicide\b',      re.I), "culpable homicide murder"),
     (re.compile(r'\brape|sexual assault\b',        re.I), "sexual assault rape"),
-    (re.compile(r'\btheft|steal|stole\b',          re.I), "theft dishonest misappropriation"),
+    (re.compile(r'\bsnatch(?:ed|es|ing)?\b',       re.I), "snatching"),
+    (re.compile(r'\b(?:theft|thief|steal(?:s|ing)?|stole[n]?)\b', re.I), "theft of movable property"),
     (re.compile(r'\bfraud|cheat|scam\b',           re.I), "cheating fraud misrepresentation"),
     (re.compile(r'\bbrib|corrupt\b',               re.I), "corruption bribery public servant"),
     (re.compile(r'\bcontract|agreement\b',         re.I), "contract agreement consideration"),
@@ -499,7 +500,20 @@ class LegalRetriever:
             Empty list → no relevant provision found.
         """
         # ── 0. Exact section lookup ────────────────────────────
+        for pattern, hint in _ACT_HINTS.items():
+            if pattern.search(query):
+                query = re.sub(r"(\b(?:bns|bnss|bsa))\s+(\d{1,3}[a-z]?\b)", r"\1 Section \2", query, flags=re.I)
+                if _EXACT_SECTION_RE.search(query):
+                    selected = (filter_act or "").strip("()").casefold()
+                    if selected in {"bns", "bnss", "bsa", "constitution", "contract"} and selected != hint.casefold():
+                        return []
+                    filter_act = filter_act or hint
+                break
+        if filter_act and filter_act.upper() in ("BNS", "BNSS", "BSA"):
+            filter_act = f"({filter_act.upper()})"
         exact = self._exact_section_lookup(query, filter_act)
+        if filter_act and _EXACT_SECTION_RE.search(query) and not exact:
+            return []
         if exact:
             logger.debug(
                 f"[retrieve] Exact section match: "
@@ -584,6 +598,14 @@ class LegalRetriever:
 
         # ── 4. Cross-encoder rerank ────────────────────────────
         reranked = self._rerank(query, fused_top, RERANK_TOP_K)
+        # A conversational narrative can score poorly against statute language.
+        # Retrieve fresh candidates too: a long narrative can bury the statute.
+        if variants != [query] and reranked and reranked[0][2] < threshold:
+            for pattern, term in _LEGAL_VARIANTS:
+                if pattern.search(query):
+                    if term != query:
+                        return self.retrieve(term, top_k=top_k, threshold=threshold, filter_act=filter_act)
+                    break
 
         # ── 5. Build final RetrievedChunk list ─────────────────
         results: list[RetrievedChunk] = []

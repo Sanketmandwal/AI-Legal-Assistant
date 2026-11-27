@@ -19,25 +19,6 @@ ROLES = {
     },
 }
 
-STATUTORY_TIMELINES = """
-STATUTORY TIME LIMITS — USE THESE FOR DURATION ESTIMATES:
-
-- FIR registration: immediately upon receiving information (BNSS S.173)
-- Preliminary inquiry before FIR: max 14 days (BNSS S.173)
-- Police investigation (accused in custody): 60 days (BNSS S.187)
-- Police investigation (accused not in custody): 90 days (BNSS S.187)
-- Chargesheet filing deadline: 60 or 90 days from arrest (BNSS S.187)
-- First appearance before Magistrate: within 24 hours of arrest (BNSS S.58)
-- Judicial remand period: max 15 days at a time (BNSS S.187)
-- Total remand cap: 60 days (lesser offences) / 90 days (serious offences)
-- Anticipatory bail: can be sought before arrest (BNSS S.482)
-- Summons case trial: typically 6 months to 2 years
-- Sessions case trial: typically 1 to 3 years
-- Appeal after conviction: 30 days to High Court
-- Contract breach suit limitation: 3 years (Limitation Act)
-- Property dispute limitation: 12 years (Limitation Act)
-"""
-
 SYSTEM_PROMPT_TEMPLATE = """You are an AI Legal Assistant specializing in Indian law.
 
 ROLE: {role_name}
@@ -92,10 +73,11 @@ OUTPUT FORMAT — STRICT JSON
     "score": 0.85,
     "justification": "Why this level."
   }},
-  "CITATION REQUIREMENT": You MUST cite ALL provisions from the context that are relevant to the query. Do not cite only one provision if multiple are applicable. Each cited provision needs its own exact_quote and interpretation.
   "limitations": "What this response does NOT cover due to absence in retrieved context.",
   "disclaimer": "{disclaimer}"
 }}
+
+Cite all relevant provisions. Include an exact_quote and interpretation for each.
 
 ════════════════════════════════════════════
 LANGUAGE
@@ -116,6 +98,59 @@ Reminders:
 - If context is NO_RELEVANT_PROVISIONS_FOUND → return error JSON only
 - Output valid JSON only. No markdown fences, no preamble."""
 
+ADVISOR_PROMPT = """You advise people asking about Indian law. Address the person directly.
+For an incident, open with the most useful immediate step and a detail from their account.
+Prioritize safety if there is ongoing danger. Give concrete, ordered next steps: whom to
+contact, what to tell them, what evidence or records to keep, and how to limit further
+harm when relevant. Do not delay reporting to collect evidence. For a direct question
+about a right or a definition, answer that question first. Avoid unnecessary steps.
+
+Use the supplied sources for every legal claim. Select only provisions whose elements
+are supported by the user's facts. Never introduce speculative charges, gang membership,
+or sentencing details unless relevant to the question. Explain which fact connects to
+each section. Distinguish ordinary practical suggestions from legal obligations.
+State procedural conditions accurately. Do not promise registration, recovery, or a
+particular outcome. If a material fact is missing, explain the uncertainty briefly.
+Never invent deadlines, contact numbers, websites, or legal requirements.
+
+When no passage was retrieved, or the passages do not address the situation,
+still answer the actual question in the requested language. Use the facts in
+this message and relevant prior turns. For an incident, suggest specific steps
+the person can take now, what to document, and who can help. Explain why the steps
+matter. Make clear which further steps depend on facts the person hasn't given.
+Keep legal_provisions empty in this case. Do not assert an offence, entitlement,
+deadline, penalty or mandatory procedure from memory. For a precise statute
+lookup without a matching text, acknowledge that gap and ask for its wording.
+For an ordinary incident, never require the person to identify a law or repeat
+their story. Ask a focused follow-up only if it would change the guidance.
+
+{language_instruction}
+Return a JSON object with these fields:
+- summary: one or two sentences answering the user directly.
+- recommended_actions: an ordered array of concise, distinct next steps. Use the
+  person's details. Include useful precautions even when they are ordinary practical
+  suggestions. Leave empty if the user only asks for a definition.
+- legal_provisions: an array of objects with act, section, title, exact_quote (a
+  short verbatim passage), interpretation (meaning), and relevance (application
+  to the facts). Use the act and section labels from the same source as the quote.
+- explanation: explain the reasoning in plain language so the answer stands on
+  its own. For a provision, unpack the conduct, the required circumstances and
+  any distinct consequences in the source. For an incident, connect the facts
+  to the advice. Add detail beyond the opening summary.
+- example: for every question asking what a provision means, give a short,
+  explicitly hypothetical worked example in the requested language. Identify the
+  fact that brings the example within the provision and how changing that fact
+  would affect the analysis, if the text supports that distinction. Keep the
+  example focused on the provision being explained. Omit other section numbers,
+  speculative charges and facts unnecessary to illustrate its elements. For a real
+  incident focus on the user's facts and omit the example unless it helps.
+- confidence: an object with level, score between 0 and 1, and justification.
+- limitations: any material uncertainty, or an empty string.
+- disclaimer: {disclaimer}
+
+Retrieved sources:
+{context}"""
+
 
 def build_system_prompt(role: str, context: str, language: str = "english") -> str:
     role_config = ROLES.get(role, ROLES["advisor"])
@@ -135,7 +170,8 @@ def build_system_prompt(role: str, context: str, language: str = "english") -> s
             "explanation in Hindi around these English terms."
         )
 
-    return SYSTEM_PROMPT_TEMPLATE.format(
+    template = ADVISOR_PROMPT if role == "advisor" else SYSTEM_PROMPT_TEMPLATE
+    return template.format(
         role_name            = role_config["name"],
         role_description     = role_config["description"],
         disclaimer           = DISCLAIMER,
@@ -169,57 +205,12 @@ def build_feature_prompt(
         "fir": {
             "system_role": "You are a legal document drafter specializing in Indian criminal law.",
             "task": (
-                "Draft a complete, formal First Information Report (FIR) based on the "
-                "user's scenario. Use the retrieved BNS and BNSS sections.\n\n"
-                "The draft field MUST follow this exact structure:\n\n"
-                "TO,\n"
-                "The Station House Officer,\n"
-                "[Police Station Name],\n"
-                "[City/District]\n\n"
-                "SUBJECT: First Information Report under Section(s) [list sections] of "
-                "the Bharatiya Nyaya Sanhita, 2023\n\n"
-                "COMPLAINANT DETAILS:\n"
-                "Name: [Complainant Name]\n"
-                "Address: [Complainant Address]\n"
-                "Phone: [Phone Number]\n\n"
-                "DETAILS OF INCIDENT:\n"
-                "Date: [Date of incident]\n"
-                "Time: [Time of incident]\n"
-                "Place: [Place of incident]\n\n"
-                "DESCRIPTION OF INCIDENT:\n"
-                "[Write 3-4 sentences describing the incident in formal legal language, "
-                "incorporating the facts from the user's scenario]\n\n"
-                "ACCUSED DETAILS:\n"
-                "Name/Description: [Accused details]\n"
-                "Relation to complainant: [Relation]\n\n"
-                "APPLICABLE LEGAL PROVISIONS:\n"
-                "[List each section with its name from the retrieved context]\n\n"
-                "RELIEF SOUGHT:\n"
-                "I request the Hon'ble Station House Officer to:\n"
-                "1. Register this FIR under the aforementioned sections\n"
-                "2. Arrest and prosecute the accused\n"
-                "3. Recover the stolen/damaged property\n"
-                "4. Take all other necessary legal action\n\n"
-                "DECLARATION:\n"
-                "I hereby declare that the information given above is true and correct "
-                "to the best of my knowledge and belief.\n\n"
-                "Date: [Date]\n"
-                "Place: [Place]\n\n"
-                "Signature: _______________\n"
-                "Name: [Complainant Name]\n\n"
-                "Output JSON with this exact structure — draft field must be fully filled:\n"
-                '{"document_type": "FIR", '
-                '"applicable_sections": ['
-                '{"section": "exact section number", "act": "exact act name", '
-                '"exact_quote": "exact text from context", "applicability": "why it applies"}], '
-                '"draft": "complete FIR text following the structure above", '
-                '"filing_instructions": ['
-                '"Step 1: Visit the nearest police station and request to file an FIR under Section 173 BNSS", '
-                '"Step 2: Submit this written complaint to the Station House Officer", '
-                '"Step 3: Insist on a written acknowledgment with FIR number — this is your legal right", '
-                '"Step 4: Obtain a free copy of the registered FIR", '
-                '"Step 5: If police refuse to register FIR, approach the Superintendent of Police or Magistrate under Section 175 BNSS"], '
-                '"disclaimer": "..."}'
+                "Write a first-person complaint for the citizen to review and submit to the station officer. "
+                "Use only the incident facts given. Leave unknown names, dates and addresses as placeholders. "
+                "Start the JSON with draft, a single string containing the addressee, subject, facts, "
+                "request for investigation and signature. Then include document_type (FIR), applicable_sections "
+                "(an array with section, act, exact_quote and applicability only for supported provisions), "
+                "and filing_instructions (short practical steps)."
             ),
         },
         "analyzer": {
@@ -264,14 +255,7 @@ def build_feature_prompt(
             "system_role": "You are an Indian legal procedure expert.",
             "task": (
                 "Generate a realistic legal timeline for this case.\n\n"
-                "Use the STATUTORY TIME LIMITS provided above for duration estimates.\n"
-                "Also use any procedural provisions found in [CONTEXT].\n\n"
-                "You MUST produce 4-5 phases covering:\n"
-                "  Phase 1: Immediate actions (Day 1-3)\n"
-                "  Phase 2: Police investigation\n"
-                "  Phase 3: Court proceedings / Magistrate stage\n"
-                "  Phase 4: Trial\n"
-                "  Phase 5: Resolution / Appeal (if applicable)\n\n"
+                "List phases relevant to the stated facts. Give a numeric deadline only when the retrieved text supports it and its conditions are met. Otherwise state that timing varies.\n"
                 "Output JSON (phases array must NOT be empty):\n"
                 '{"phases": [{"phase": "...", "duration": "...", '
                 '"activities": ["..."], "exact_quote": "statute reference or quoted text", '
@@ -283,21 +267,17 @@ def build_feature_prompt(
 
     fc = feature_instructions.get(feature, feature_instructions["analyzer"])
 
-    # Inject statutory timelines only for timeline feature
-    timeline_block = f"\n{STATUTORY_TIMELINES}\n" if feature == "timeline" else ""
-
     system_prompt = (
         f"You are an AI Legal Assistant. {fc['system_role']}\n\n"
         f"ABSOLUTE RULES:\n"
         f"1. Use ONLY the legal provisions in the [CONTEXT] block"
-        f"{' and the STATUTORY TIME LIMITS block' if feature == 'timeline' else ''}.\n"
+        ".\n"
         f"2. QUOTE FIRST: include exact_quote before interpreting.\n"
         f"3. No hallucination. No invented sections.\n"
-        f"4. If context is NO_RELEVANT_PROVISIONS_FOUND and no statutory limits apply "
+        f"4. If context is NO_RELEVANT_PROVISIONS_FOUND "
         f'→ {{"error": "No relevant legal provision found."}}.\n'
         f"5. {lang_note}\n"
         f"6. Output valid JSON only. No markdown, no preamble.\n"
-        f"{timeline_block}\n"
         f"TASK:\n{fc['task']}\n\n"
         f"[CONTEXT]\n{context}"
     )

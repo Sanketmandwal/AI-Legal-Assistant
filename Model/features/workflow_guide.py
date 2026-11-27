@@ -34,6 +34,7 @@ def get_workflow(
         history_ctx = build_history_context(sid)
 
     result = query_feature(
+        search_query = scenario,
         feature    = "workflow",
         user_query = combined_query,
         language   = language,

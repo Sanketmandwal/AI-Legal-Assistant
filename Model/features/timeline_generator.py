@@ -27,6 +27,7 @@ def generate_timeline(
         history_ctx = build_history_context(sid)
 
     result = query_feature(
+        search_query = scenario,
         feature    = "timeline",
         user_query = enriched,
         language   = language,

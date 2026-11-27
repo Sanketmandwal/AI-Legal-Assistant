@@ -40,6 +40,7 @@ def analyze_case(
         history_ctx = build_history_context(sid)
 
     result = query_feature(
+        search_query = scenario,
         feature    = "analyzer",
         user_query = enriched,
         language   = language,

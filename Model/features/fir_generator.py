@@ -32,7 +32,7 @@ def generate_fir(
 
     # Add explicit retrieval hints so FAISS finds the right sections
     parts.append(
-        "Legal context needed: theft house breaking stolen property "
+        "Legal context needed: "
         "FIR filing procedure cognizable offence police complaint"
     )
 
@@ -42,6 +42,7 @@ def generate_fir(
 
     # query_feature handles retrieval + prompt + LLM + validation internally
     result = query_feature(
+        search_query = scenario,
         feature    = "fir",
         user_query = enriched,
         language   = language,
@@ -94,7 +95,7 @@ def get_fir_checklist() -> dict:
         "after_filing": [
             "Keep your FIR copy safe — needed for all future proceedings",
             "Note down FIR number, police station name, and officer name",
-            "Follow up within 15 days if no action is taken",
+            "Keep a dated record of follow-ups with the investigating officer",
         ],
         "disclaimer": DISCLAIMER,
     }

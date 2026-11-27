@@ -30,6 +30,8 @@ class BaseRequest(BaseModel):
 
 # ── /query ─────────────────────────────────────────────────
 class QueryRequest(BaseRequest):
+    conversation: str = Field(default="", max_length=5000)
+    previous_topic: str = Field(default="", max_length=2000)
     query:      str                = Field(..., min_length=5, max_length=2000)
     role:       RoleEnum           = RoleEnum.advisor
     top_k:      int                = Field(default=5, ge=1, le=10)
@@ -51,6 +53,7 @@ class QueryResponse(BaseModel):
 
 # ── /fir ───────────────────────────────────────────────────
 class FIRRequest(BaseRequest):
+    complaint_only: bool = False
     scenario:         str  = Field(..., min_length=20, max_length=3000,
                                    description="Describe what happened in detail")
     complainant_name: Optional[str] = None
@@ -86,6 +89,7 @@ class TimelineRequest(BaseRequest):
 
 # ── /case-builder ──────────────────────────────────────────
 class CaseBuilderRequest(BaseRequest):
+    previous_profile: Optional[dict] = None
     session_id:   str   = Field(..., description="Required for case builder — maintains state")
     user_message: str   = Field(..., min_length=2, max_length=2000)
     stage:        Optional[str] = None  # injected by session, not user

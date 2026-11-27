@@ -13,6 +13,7 @@ import policeRoutes from "./routes/policeRoutes.js";
 import firRoutes from "./routes/firRoutes.js";
 import citizenRoutes from "./routes/citizenRoutes.js";
 import chatRoutes from "./routes/chatRoutes.js";
+import advisorRoutes from "./routes/advisorRoutes.js";
 import { registerChatSocket } from "./socket/chatSocket.js";
 
 dotenv.config();
@@ -56,6 +57,7 @@ app.use("/api/police", policeRoutes);
 app.use("/api/fir", firRoutes);
 app.use("/api/citizen", citizenRoutes);
 app.use("/api/chat", chatRoutes);
+app.use("/api/advisor", advisorRoutes);
 
 registerChatSocket(io);
 

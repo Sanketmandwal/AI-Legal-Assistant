@@ -61,9 +61,7 @@ CONTEXT_WINDOW         = 1      # ±N sections around each top result
 
 # ── LLM ────────────────────────────────────────────────────
 GROQ_API_KEY  = os.getenv("GROQ_API_KEY", "")
-# GROQ_MODEL = "llama-3.3-70b-versatile"   # fast + capable on Groq
-# GROQ_MODEL = "openai/gpt-oss-120b"
-GROQ_MODEL = "groq/compound-mini"
+GROQ_MODEL    = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 MAX_TOKENS    = 1500
 TEMPERATURE   = 0.1   # low temp = more deterministic = fewer hallucinations
 

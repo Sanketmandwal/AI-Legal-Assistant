@@ -26,10 +26,11 @@ const getLanguage = () => {
  */
 export const aiApi = {
   // General Legal Query
-  query: async (queryText, role = 'advisor', sessionId = null) => {
+  query: async (queryText, role = 'advisor', sessionId = null, filterAct = null) => {
     const res = await aiClient.post('/query', {
       query: queryText,
       role: role,
+      filter_act: filterAct || null,
       language: getLanguage(),
       session_id: sessionId,
       top_k: 5
@@ -38,6 +39,10 @@ export const aiApi = {
   },
 
   // FIR Generation
+  extractFirFields: async (scenario) => {
+    const res = await aiClient.post('/fir/fields', { scenario, language: getLanguage() });
+    return res.data.fields;
+  },
   generateFir: async (params) => {
     const res = await aiClient.post('/fir', {
       ...params,

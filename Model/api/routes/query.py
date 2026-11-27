@@ -1,7 +1,7 @@
 from fastapi  import APIRouter, HTTPException
-from api.schemas import QueryRequest, ErrorResponse
+import logging
+from api.schemas import QueryRequest
 from core.engine import query as engine_query
-from config      import DISCLAIMER
 
 router = APIRouter()
 
@@ -18,15 +18,16 @@ async def legal_query(req: QueryRequest):
             language   = req.language.value,
             top_k      = req.top_k,
             filter_act = req.filter_act,
+            conversation = req.conversation,
+            previous_topic = req.previous_topic,
         )
-        if "error" in result and len(result) <= 3:
-            raise HTTPException(status_code=404, detail=result["error"])
+        if "error" in result:
+            if result["error"].startswith(("No matching provision", "No relevant legal provision")):
+                raise HTTPException(status_code=404, detail=result["error"])
+            raise HTTPException(status_code=502, detail="The AI service could not generate an answer. Please try again.")
         return result
     except HTTPException:
         raise
-    except Exception as e:
-        return ErrorResponse(
-            error      = "Query processing failed",
-            detail     = str(e),
-            disclaimer = DISCLAIMER,
-        )
+    except Exception:
+        logging.exception("Legal query failed")
+        raise HTTPException(status_code=500, detail="The advisor could not process this question. Please try again.")

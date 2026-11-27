@@ -4,6 +4,7 @@ from features.risk_detector      import detect_risks
 from features.timeline_generator import generate_timeline
 from features.case_builder       import process_case_builder_turn
 from config      import DISCLAIMER
+from session.memory import get_or_create
 
 router = APIRouter()
 
@@ -35,6 +36,9 @@ async def timeline_endpoint(req: TimelineRequest):
 @router.post("/case-builder", summary="Guided multi-turn case building")
 async def case_builder_endpoint(req: CaseBuilderRequest):
     try:
+        if req.previous_profile:
+            _, session = get_or_create(req.session_id)
+            session["case_profile"].update(req.previous_profile)
         print(f"\n[API] /case-builder — session={req.session_id} "
               f"msg='{req.user_message[:60]}'")
         result = process_case_builder_turn(

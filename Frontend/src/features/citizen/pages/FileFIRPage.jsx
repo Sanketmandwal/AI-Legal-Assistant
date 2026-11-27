@@ -37,8 +37,8 @@ const firSchema = z.object({
 })
 
 /* ─── AI Modal ──────────────────────────────────────── */
-function AIDrafterModal({ open, onClose, onApply }) {
-  const [scenario,   setScenario]   = useState('')
+function AIDrafterModal({ onClose, onApply, initialText }) {
+  const [scenario,   setScenario]   = useState(initialText)
   const [isLoading,  setIsLoading]  = useState(false)
 
   const handleGenerate = async () => {
@@ -48,16 +48,16 @@ function AIDrafterModal({ open, onClose, onApply }) {
     }
     setIsLoading(true)
     try {
-      const response = await aiApi.generateFir({ scenario })
-      if (response.draft) { onApply(response.draft); toast.success('Draft generated!'); onClose() }
-      else toast.error('AI could not generate a draft. Try again.')
+      const fields = await aiApi.extractFirFields(scenario.trim())
+      onApply(fields)
+      onClose()
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to connect to AI engine.')
+      toast.error(err.response?.data?.detail || 'Could not prepare the form. Try again or enter the details manually.')
     } finally { setIsLoading(false) }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onClose}>
+    <Dialog open onOpenChange={open => { if (!open && !isLoading) onClose() }}>
       <DialogContent className="w-[calc(100vw-2rem)] max-w-lg rounded-2xl p-0 overflow-hidden">
         <div className="px-6 pt-6 pb-5"
           style={{ background: 'linear-gradient(135deg, #0f766e 0%, #0e7490 100%)' }}>
@@ -66,10 +66,10 @@ function AIDrafterModal({ open, onClose, onApply }) {
               <div className="w-7 h-7 bg-white/20 rounded-lg flex items-center justify-center shrink-0">
                 <Sparkles size={15} className="text-teal-200" />
               </div>
-              AI FIR Drafter
+              Fill from your description
             </DialogTitle>
             <DialogDescription className="text-white/65 text-xs mt-1.5 leading-relaxed">
-              Describe what happened in plain language — our AI will draft a formal FIR with relevant IPC sections.
+              Tell us what happened in your own words. Include the place and exact date and time if known. You can complete missing details on the form.
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -79,20 +79,22 @@ function AIDrafterModal({ open, onClose, onApply }) {
             <Textarea
               placeholder="e.g. My mobile phone was snatched by two men on a bike while I was waiting at a bus stop..."
               value={scenario}
+              maxLength={3000}
+              disabled={isLoading}
               onChange={(e) => setScenario(e.target.value)}
               rows={6}
               className="text-sm resize-none border-slate-200 focus:border-teal-400 placeholder:text-slate-400"
             />
-            <p className="text-[11px] text-slate-400 text-right">{scenario.length} chars</p>
+            <p className="text-[11px] text-slate-500 text-right">{scenario.length} / 3000</p>
           </div>
           <div className="flex justify-end gap-2.5">
             <Button variant="outline" size="sm" onClick={onClose} disabled={isLoading}
               className="h-9 px-4 text-sm rounded-xl">Cancel</Button>
-            <Button size="sm" onClick={handleGenerate} disabled={isLoading}
+            <Button size="sm" onClick={handleGenerate} disabled={isLoading || scenario.trim().length < 20}
               className="h-9 px-4 text-sm rounded-xl bg-teal-600 hover:bg-teal-700">
               {isLoading
                 ? <><Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />Generating…</>
-                : <><Sparkles className="mr-1.5 h-3.5 w-3.5" />Generate Draft</>}
+                : <><Sparkles className="mr-1.5 h-3.5 w-3.5" />Fill available fields</>}
             </Button>
           </div>
         </div>
@@ -121,15 +123,19 @@ export default function FileFIRPage() {
   const [evidenceFiles, setEvidenceFiles] = useState([])
   const [locating,      setLocating]      = useState(false)
   const [aiModalOpen,   setAiModalOpen]   = useState(false)
+  const [filledFields, setFilledFields] = useState(null)
   const navigate = useNavigate()
   const submitMutation = useSubmitFIR()
 
-  const { register, handleSubmit, setValue, watch, formState: { errors } } = useForm({
+  const { register, handleSubmit, setValue, getValues, watch, formState: { errors } } = useForm({
     resolver: zodResolver(firSchema),
     defaultValues: { title:'', description:'', category:'', incidentTime:'', address:'', lat:'', lng:'' },
   })
 
   const lat = watch('lat'), lng = watch('lng'), selectedCat = watch('category')
+  const values = watch()
+  const fieldNames = { title:'title', description:'description', category:'category', incidentTime:'date and time', address:'address', lat:'latitude', lng:'longitude' }
+  const missing = Object.keys(fieldNames).filter(key => !values[key]?.trim()).map(key => fieldNames[key])
 
   const detectLocation = () => {
     setLocating(true)
@@ -144,9 +150,15 @@ export default function FileFIRPage() {
     )
   }
 
-  const handleApplyAIDraft = (draft) => {
-    setValue('description', draft, { shouldValidate: true })
-    if (!watch('title')) setValue('title', 'AI Drafted FIR (Review Required)', { shouldValidate: true })
+  const handleApplyAIDraft = (fields) => {
+    const filled = []
+    for (const key of Object.keys(fieldNames)) {
+      if (fields[key] && !getValues(key)?.trim()) {
+        setValue(key, fields[key], { shouldValidate: true, shouldDirty: true })
+        filled.push(fieldNames[key])
+      }
+    }
+    setFilledFields(filled)
   }
 
   const onSubmit = (data) => {
@@ -196,10 +208,12 @@ export default function FileFIRPage() {
       {/* ── FORM BODY ─────────────────────────────────── */}
       <div className="px-5 sm:px-8 -mt-8 pb-12 relative z-10">
 
-        <Alert className="mb-4 rounded-xl border-amber-200 bg-amber-50">
-          <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
-          <AlertDescription className="text-xs text-amber-800">
-            Filing a false FIR is a punishable offense under <strong>IPC Section 182</strong>. Provide accurate information.
+        <Alert role="status" className="mb-4 rounded-xl border-teal-200 bg-teal-50">
+          <FileText className="h-4 w-4 text-teal-700 shrink-0" />
+          <AlertDescription className="text-sm text-teal-900">
+            {filledFields === null ? 'Review the incident details and location before submitting your complaint.' :
+              <><strong>{filledFields.length ? 'Filled in: ' + filledFields.join(', ') + '.' : 'Your existing entries were preserved.'}</strong>
+              <span className="mt-1 block">{missing.length ? 'Still to complete: ' + missing.join(', ') + '.' : 'All required fields have entries. Review them before submitting.'}</span></>}
           </AlertDescription>
         </Alert>
 
@@ -355,7 +369,7 @@ export default function FileFIRPage() {
         </form>
       </div>
 
-      <AIDrafterModal open={aiModalOpen} onClose={() => setAiModalOpen(false)} onApply={handleApplyAIDraft} />
+      {aiModalOpen && <AIDrafterModal initialText={getValues('description').slice(0, 3000)} onClose={() => setAiModalOpen(false)} onApply={handleApplyAIDraft} />}
     </div>
   )
 }
